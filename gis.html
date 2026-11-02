@@ -2330,7 +2330,31 @@ function decodeShops(b64) {
   return {list: out, cat: head.cat, mid: head.mid};
 }
 
+/* 바깥 앱(DAYZ 등)이 주소창 값으로 넘긴 대상지 — ?ring=lat,lng;lat,lng;…&r=<m>
+   받는 것은 좌표뿐(키·계정 값은 받지 않는다). 있으면 가까운 자료 지역을 열고 그 구역으로 바로 센다. 없거나 틀리면 평소대로. */
+const EXT_RING = (() => {
+  try {
+    const raw = new URL(location.href).searchParams.get('ring'); if (!raw) return null;
+    const pts = raw.split(';').map(t => t.split(',').map(v => (v.trim() === '' ? NaN : Number(v))));
+    if (pts.length < 3 || pts.length > 2000) return null;
+    if (pts.some(p => p.length !== 2 || !(p[0] > 32 && p[0] < 39.5 && p[1] > 123 && p[1] < 132.5))) return null;
+    const ring = pts.map(([la, ln]) => [ln, la]);
+    const a = ring[0], z = ring[ring.length - 1];
+    if (a[0] === z[0] && a[1] === z[1]) ring.pop();
+    if (new Set(ring.map(p => p.join(','))).size < 3) return null;
+    /* 면적이 거의 없는 구역(일직선·한 점)은 받지 않는다 — 평면 근사 넓이 1㎡ 미만 */
+    const k = Math.PI / 180, c0 = Math.cos(ring[0][1] * k);
+    let A = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) A += (ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]);
+    if (Math.abs(A / 2) * (6378137 * k) ** 2 * c0 < 1) return null;
+    const rq = new URL(location.href).searchParams.get('r');
+    if (rq != null && rq !== '' && !(Number(rq) > 0 && Number.isFinite(Number(rq)))) return null;
+    return ring;
+  } catch (e) { return null; }
+})();
+let EXT_DONE = false;
 let WANT = null;   // 마지막으로 고른 지역 — 늦게 도착한 앞 지역 자료가 화면을 덮지 않게 (2026-10-30 실측: 부산 받는 중 김해를 누르면 부산이 덮었다)
+if (EXT_RING) { const cx = EXT_RING.reduce((t, p) => t + p[0], 0) / EXT_RING.length, cy = EXT_RING.reduce((t, p) => t + p[1], 0) / EXT_RING.length;
+  if (Math.abs(cx - 128.88) < 0.12 && Math.abs(cy - 35.23) < 0.1) { WANT = 'gimhae'; REGION = 'gimhae'; } }
 function loadBase(key) {
   const R0 = REGIONS.find(r => r.k === (key || REGION)); if (!R0) return;
   WANT = R0.k;
@@ -2408,7 +2432,13 @@ function loadBaseNow(R) {
     });
   }
   map.jumpTo({center:BASE.center, zoom: R.k === 'busan' ? 12.2 : 14.2});
-  if (BASE.zone1an) fit1an(BASE.zone1an, 0);
+  if (EXT_RING && !EXT_DONE) {          // 넘겨받은 구역 — 한 번만(지역을 바꾸면 평소대로)
+    EXT_DONE = true;
+    const b = document.querySelector('.md[data-md="poly"]'); if (b) b.click();
+    ana.target = 'base'; ana.poly = EXT_RING.map(p => [p[0], p[1]]);
+    /* 지역 불러오기를 감싼 화면 갱신(아래 loadBaseNow 덧대기)이 집계 상태를 비우므로, 그 뒤에 센다 */
+    setTimeout(() => { closePoly(); fit1an({ring: EXT_RING}, 0); }, 0);
+  } else if (BASE.zone1an) fit1an(BASE.zone1an, 0);
   const ms = Math.round(performance.now() - t0);
   $('#perf').textContent = `${BASE.name} · 건물 ${nf(BASE.bld.length)}동 · ${ms}ms`;
   logLine(true, `${BASE.name} 불러옴 — 건물 ${nf(BASE.bld.length)}동${
