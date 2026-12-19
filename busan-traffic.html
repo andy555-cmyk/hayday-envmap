@@ -808,7 +808,7 @@ function toggleFlow() {
       · 1세션 최대 3×13 = 39건
    🔴 지도에 색을 칠하는 건 **링크ID(lkId)가 정확히 맞는 구간뿐이다.**
       구간명만 주는 DSRC·AVI 는 좌표를 추정하지 않고 아래 목록으로만 보여준다. */
-const LIVE_PROXY = 'https://port-0-envmap-engine-mrksc1tcf2e7efab.sel3.cloudtype.app';
+const LIVE_PROXY = 'https://envmap.haydaylab.com';   // 12/20 클라우드타입 → AWS
 let liveErr = '', liveSeq = 0;
 async function liveGet(path, pageNo, rows) {
   const r = await fetch(`${LIVE_PROXY}/traffic?path=${encodeURIComponent(path)}&pageNo=${pageNo}&numOfRows=${rows}`);
